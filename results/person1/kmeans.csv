@@ -1,0 +1,17 @@
+image,k,distinct_colors,time_ms,mean_abs_error
+brain_mri,2,256,24,24.75
+brain_mri,3,256,9,16.85
+brain_mri,4,256,10,11.07
+brain_mri,6,256,11,7.15
+chest_ct,2,256,7,11.71
+chest_ct,3,256,9,9.90
+chest_ct,4,256,8,7.70
+chest_ct,6,256,9,5.35
+girl,2,42965,57,30.02
+girl,3,42965,89,22.52
+girl,4,42965,91,17.12
+girl,6,42965,211,13.73
+sphinx,2,16331,66,22.10
+sphinx,3,16331,65,15.73
+sphinx,4,16331,75,11.87
+sphinx,6,16331,124,8.39
