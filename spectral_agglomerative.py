@@ -11,7 +11,6 @@ Main functions (what teammates should call)
 -------------------------------------------
     load_image(path, gray=False)
     spectral_threshold(gray, n_classes=3)                -> (segmented, thresholds)
-    local_spectral_threshold(gray, n_classes=3, ...)     -> segmented
     agglomerative_segmentation(img, n_clusters=5, ...)   -> (segmented, labels)
 
 All functions take/return uint8 NumPy arrays (H x W for gray, H x W x 3 BGR for color).
@@ -136,39 +135,6 @@ def spectral_threshold(gray, n_classes=3):
     thresholds = spectral_thresholds(gray, n_classes)
     labels = apply_thresholds(gray, thresholds)
     return labels_to_gray(labels, n_classes), thresholds
-
-
-def local_spectral_threshold(gray, n_classes=3, block_size=64, min_std=10.0,
-                             max_shift=30):
-    """
-    Local (block-wise) spectral thresholding.
-    The image is split into block_size x block_size tiles; each tile gets its
-    own thresholds.
-      * Flat tiles (std < min_std) don't contain n_classes modes, so they use
-        the global thresholds instead of splitting noise.
-      * A tile that only contains some of the modes would otherwise be forced
-        into n_classes anyway, which gives blocky artifacts. To prevent that,
-        each local threshold may move at most `max_shift` gray levels away
-        from the matching global threshold (max_shift=None -> no limit).
-    """
-    gray = to_grayscale(gray)
-    h, w = gray.shape
-    global_t = spectral_thresholds(gray, n_classes)
-    labels = np.zeros((h, w), dtype=np.int32)
-
-    for y in range(0, h, block_size):
-        for x in range(0, w, block_size):
-            block = gray[y:y + block_size, x:x + block_size]
-            if block.std() < min_std or len(np.unique(block)) < n_classes:
-                t = global_t
-            else:
-                t = spectral_thresholds(block, n_classes)
-                if max_shift is not None:
-                    t = sorted(int(np.clip(tl, tg - max_shift, tg + max_shift))
-                               for tl, tg in zip(t, global_t))
-            labels[y:y + block_size, x:x + block_size] = apply_thresholds(block, t)
-
-    return labels_to_gray(labels, n_classes)
 
 
 # ---------------------------------------------------------------------------
