@@ -162,16 +162,17 @@ void bind_thresholding(py::module_& thresholding)
 
     thresholding.def(
         "local_threshold",
-        [](const UInt8Array& img, int block_size, const std::string& method, int n_classes) {
-            project4::LocalResult result =
-                project4::local_threshold(to_image_view(img), block_size, to_threshold_method(method), n_classes);
+        [](const UInt8Array& img, int block_size, const std::string& method, int n_classes, double min_std) {
+            project4::LocalResult result = project4::local_threshold(to_image_view(img), block_size,
+                                                                     to_threshold_method(method), n_classes, min_std);
             py::array_t<double> thresholds = block_thresholds_to_numpy(result);
             return py::make_tuple(to_numpy(std::move(result.segmented)), thresholds);
         },
         "Local (block) thresholding -> (segmented, thresholds). thresholds has the shape "
-        "(blocks_down, blocks_across, n_thresholds), in gray levels. method: 'optimal', 'otsu' or 'spectral'",
+        "(blocks_down, blocks_across, n_thresholds), in gray levels. method: 'optimal', 'otsu' or 'spectral'. "
+        "A block whose std <= min_std (gray levels) uses the whole image's threshold(s)",
         py::arg("img").noconvert(), py::arg("block_size") = 64, py::arg("method") = "otsu",
-        py::arg("n_classes") = 3);
+        py::arg("n_classes") = 3, py::arg("min_std") = 0.0);
 }
 
 // D16: Python passes the linkage as a string (any case: Python does linkage.lower()), C++ uses an enum class.
@@ -306,4 +307,16 @@ PYBIND11_MODULE(project4, m)
         "BGR -> gray (0.299 R + 0.587 G + 0.114 B), same result as spectral_agglomerative.to_grayscale",
         // noconvert: refuse (TypeError) instead of silently copying a non-uint8 or non-contiguous array (G12)
         py::arg("img").noconvert());
+
+    m.def(
+        "compute_histogram",
+        [](const UInt8Array& gray) {
+            if (gray.ndim() != 2) {
+                throw std::invalid_argument("gray must be a 2-D (H, W) image");  // -> Python ValueError
+            }
+            return project4::compute_histogram(to_image_view(gray));  // std::array -> list of 256 ints
+        },
+        "Count of every gray level 0..255 of a gray image. Same as spectral_agglomerative.compute_histogram, "
+        "but the counts are exact ints (Python returns float64 counts, G2)",
+        py::arg("gray").noconvert());
 }

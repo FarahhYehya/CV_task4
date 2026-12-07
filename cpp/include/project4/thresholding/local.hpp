@@ -29,10 +29,13 @@ struct LocalResult
 // 1. Cut the gray image into non-overlapping blocks of block_size x block_size px
 //    (the last block of a row / column is smaller when the size is not a multiple of block_size).
 // 2. Each block gets its own threshold(s) from the chosen global method, run on that block ONLY.
-//    A flat block (one gray level) has nothing to split: it uses the threshold(s) of the WHOLE image.
+//    A plain block (D31: its gray-level std <= min_std) has nothing real to split: it uses the
+//    threshold(s) of the WHOLE image. min_std = 0 -> only flat blocks (one gray level), as before.
 // 3. Each block is thresholded with its own value(s) and written back at the same place.
-// Throws std::invalid_argument if block_size < 1, or (spectral) n_classes < 2.
+// min_std is in gray levels.
+// Throws std::invalid_argument if block_size < 1, min_std < 0, or (spectral) n_classes < 2.
 LocalResult local_threshold(const ImageView& img, int block_size = 64,
-                            ThresholdMethod method = ThresholdMethod::otsu, int n_classes = 3);
+                            ThresholdMethod method = ThresholdMethod::otsu, int n_classes = 3,
+                            double min_std = 0.0);
 
 }  // namespace project4

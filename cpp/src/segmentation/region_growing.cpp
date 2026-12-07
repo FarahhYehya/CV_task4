@@ -142,11 +142,11 @@ SegmentationResult region_growing_segmentation(const ImageView& img, double T, C
         double count = 1.0;
 
         // 2b. BFS: pop a pixel, add each similar neighbour that has no region, push it
-        std::queue<Seed> queue;
-        queue.push(seed);
-        while (!queue.empty()) {
-            const Seed current = queue.front();
-            queue.pop();
+        std::queue<Seed> frontier;  // pixels added to the region whose neighbours are not checked yet
+        frontier.push(seed);
+        while (!frontier.empty()) {
+            const Seed current = frontier.front();
+            frontier.pop();
             for (const Offset& offset : neighbours) {
                 const int row = current.row + offset.d_row;
                 const int col = current.col + offset.d_col;
@@ -161,7 +161,7 @@ SegmentationResult region_growing_segmentation(const ImageView& img, double T, C
                     sum[static_cast<std::size_t>(c)] += image.at(row, col, c);
                 }
                 count += 1.0;
-                queue.push(Seed{row, col});
+                frontier.push(Seed{row, col});
             }
         }
 

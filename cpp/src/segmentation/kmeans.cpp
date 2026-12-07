@@ -99,14 +99,6 @@ WeightedMeans weighted_means(const Points& points, const std::vector<double>& we
     return result;
 }
 
-// Copies point `from` of `source` into row `to` of `target` (Python: centers[j] = points[i]).
-void copy_point(const Points& source, int from, Points& target, int to)
-{
-    for (int c = 0; c < source.dims; ++c) {
-        target.at(to, c) = source.at(from, c);
-    }
-}
-
 // b1.3 (Python _kmeans_pp_init): greedy k-means++.
 // The first center is a random point (probability ~ weight). Every next center: draw n_trials
 // candidates with probability ~ weight * D^2 (D = distance to the closest center so far) and keep
@@ -222,7 +214,7 @@ KMeansResult lloyd(const Points& X, const std::vector<double>& w, const std::vec
         // 3. Stop rules: the largest center move (gray levels) < tol, or no label changed
         double shift = 0.0;
         for (int cluster = 0; cluster < k; ++cluster) {
-            shift = std::max(shift, std::sqrt(squared_distance(updated.means, cluster, centers, cluster)));
+            shift = std::max(shift, distance(updated.means, cluster, centers, cluster));
         }
         const bool unchanged = (new_labels == labels);
         centers = std::move(updated.means);
@@ -231,7 +223,8 @@ KMeansResult lloyd(const Points& X, const std::vector<double>& w, const std::vec
             break;
         }
     }
-    n_iter = std::min(n_iter, max_iter);  // the for loop ends one past max_iter when it never breaks
+    // the for loop ends one past max_iter when it never breaks; max_iter < 1 -> no loop -> 0 (like Python)
+    n_iter = std::min(n_iter, std::max(max_iter, 0));
 
     // 4. Final assignment to the final centers, and centers = the exact means of it
     KMeansResult result;

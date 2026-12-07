@@ -1,6 +1,9 @@
 #include "project4/thresholding/local.hpp"
 
 #include <algorithm>  // std::min
+#include <array>
+#include <cmath>      // std::sqrt
+#include <cstdint>
 #include <stdexcept>  // std::invalid_argument
 
 #include "project4/common/image_utils.hpp"
@@ -23,6 +26,28 @@ ImageView block_view(const ImageView& image, int top, int left, int height, int 
                      height, width, image.channels, image.row_stride};
 }
 
+// The standard deviation of the gray levels, in gray levels, from the histogram.
+// Two passes (mean first, then the squared distances to it), so the variance can never be
+// slightly negative from rounding (the one-pass E[x^2] - mean^2 can, and sqrt of it is NaN).
+// A flat histogram (one gray level) gives exactly 0.
+double histogram_std(const std::array<std::int64_t, 256>& hist)
+{
+    double n_pixels = 0.0;
+    double level_sum = 0.0;
+    for (int level = 0; level < 256; ++level) {
+        n_pixels += static_cast<double>(hist[level]);
+        level_sum += static_cast<double>(level) * static_cast<double>(hist[level]);
+    }
+    const double mean = level_sum / n_pixels;  // a block always has at least 1 pixel
+
+    double squared_distance_sum = 0.0;
+    for (int level = 0; level < 256; ++level) {
+        const double distance = level - mean;
+        squared_distance_sum += distance * distance * static_cast<double>(hist[level]);
+    }
+    return std::sqrt(squared_distance_sum / n_pixels);
+}
+
 // The threshold(s) of the chosen global method (a2-a4, reused as they are), as doubles
 // because Optimal's T is a float.
 std::vector<double> method_thresholds(const ImageView& gray, ThresholdMethod method, int n_classes)
@@ -42,15 +67,19 @@ std::vector<double> method_thresholds(const ImageView& gray, ThresholdMethod met
 
 }  // namespace
 
-LocalResult local_threshold(const ImageView& img, int block_size, ThresholdMethod method, int n_classes)
+LocalResult local_threshold(const ImageView& img, int block_size, ThresholdMethod method, int n_classes,
+                            double min_std)
 {
     if (block_size < 1) {
         throw std::invalid_argument("block_size must be >= 1");
     }
+    if (!(min_std >= 0.0)) {  // written this way so NaN is refused too
+        throw std::invalid_argument("min_std must be >= 0");
+    }
     const Image gray = prepare_gray(img);  // checks the input (D8), H x W gray
     const ImageView gray_view = gray.view();
 
-    // The threshold(s) of the WHOLE image: only used by flat blocks (the special rule).
+    // The threshold(s) of the WHOLE image: only used by plain blocks (the special rule, D31).
     // Computed first, so a bad n_classes is reported once, before any block is processed.
     const std::vector<double> global_thresholds = method_thresholds(gray_view, method, n_classes);
 
@@ -75,10 +104,11 @@ LocalResult local_threshold(const ImageView& img, int block_size, ThresholdMetho
             const ImageView block = block_view(gray_view, top, left, height, width);
 
             // 2. This block's threshold(s): the global method on this block only.
-            //    A flat block has nothing to split, so it uses the whole image's threshold(s) instead.
-            const bool is_flat = flat_level(compute_histogram(block)) >= 0;
-            const std::vector<double> thresholds = is_flat ? global_thresholds
-                                                           : method_thresholds(block, method, n_classes);
+            //    A plain block (std <= min_std) has nothing real to split, so it uses the whole
+            //    image's threshold(s) instead. "<=" so that min_std = 0 still catches flat blocks (std 0).
+            const bool is_plain = histogram_std(compute_histogram(block)) <= min_std;
+            const std::vector<double> thresholds = is_plain ? global_thresholds
+                                                            : method_thresholds(block, method, n_classes);
 
             // 3. Threshold the block with its own value(s) and write it back at the same place.
             const Image block_segmented =

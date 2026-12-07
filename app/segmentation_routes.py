@@ -4,6 +4,9 @@ Every endpoint: upload an image (field "file") + the settings as form fields
 (same names and defaults as the C++/Python function) -> JSON with two base64 PNG images:
   segmented: every pixel painted with its cluster's color
   labels   : every cluster in a random color (random_color_labels), unassigned pixels black (decision 8.4)
+
+K-means and agglomerative run the C++ or the Python code (app/implementation.py);
+region growing, mean shift and random_color_labels are C++ only.
 """
 
 import json
@@ -11,7 +14,13 @@ import json
 import project4
 from fastapi import APIRouter, File, Form, UploadFile
 
+from app import implementation
 from app.image_codec import decode_image, encode_png_base64
+
+# The C++ functions take 32-bit int settings (and a 64-bit unsigned seed). A bigger number would make
+# pybind11 raise TypeError (-> 500), so every number field is limited to what C++ accepts (outside -> 422).
+MAX_INT = 2**31 - 1
+MAX_SEED = 2**64 - 1
 
 router = APIRouter(prefix="/api/segment", tags=["segmentation (point b)"])
 
@@ -25,7 +34,8 @@ def segmentation_response(segmented, labels) -> dict:
 
 
 def parse_seeds(seeds: str | None) -> list[tuple[int, int]] | None:
-    """The seeds form field: a JSON list of [x, y] points, e.g. "[[10, 20], [100, 50]]". Empty = automatic seeds.
+    """The seeds form field: a JSON list of [x, y] points, e.g. "[[10, 20], [100, 50]]".
+    Empty or "[]" = automatic seeds.
 
     Raises ValueError (-> 400) when the text is not such a list.
     """
@@ -37,21 +47,23 @@ def parse_seeds(seeds: str | None) -> list[tuple[int, int]] | None:
         for point in points
     ):
         raise ValueError('seeds must be a JSON list of [x, y] integer points, e.g. "[[10, 20], [100, 50]]"')
+    if not all(0 <= value <= MAX_INT for point in points for value in point):
+        raise ValueError("every seed (x, y) must be inside the image")  # too big for C++ int: outside anyway
     return [(x, y) for x, y in points]
 
 
 @router.post("/kmeans")
 def kmeans(
     file: UploadFile = File(...),
-    k: int = Form(4),
-    n_init: int = Form(5),
-    max_iter: int = Form(100),
+    k: int = Form(4, ge=1, le=MAX_INT),
+    n_init: int = Form(5, ge=1, le=MAX_INT),
+    max_iter: int = Form(100, ge=0, le=MAX_INT),
     tol: float = Form(0.01),
-    seed: int = Form(0),
+    seed: int = Form(0, ge=0, le=MAX_SEED),
 ) -> dict:
     """K-means on the pixel colors. labels: 0 = the darkest cluster."""
     img = decode_image(file.file.read())
-    segmented, labels = project4.segmentation.kmeans_segmentation(img, k, n_init, max_iter, tol, seed)
+    segmented, labels = implementation.kmeans_segmentation(img, k, n_init, max_iter, tol, seed)
     return segmentation_response(segmented, labels)
 
 
@@ -59,8 +71,8 @@ def kmeans(
 def region_growing(
     file: UploadFile = File(...),
     T: float = Form(20.0),
-    connectivity: int = Form(4),
-    n_peaks: int = Form(3),
+    connectivity: int = Form(4, ge=4, le=8),
+    n_peaks: int = Form(3, ge=1, le=MAX_INT),
     seeds: str | None = Form(None),
 ) -> dict:
     """Region growing from seed pixels. T in gray levels; connectivity 4 or 8; seeds = JSON [[x, y], ...] or empty."""
@@ -74,13 +86,13 @@ def region_growing(
 @router.post("/agglomerative")
 def agglomerative(
     file: UploadFile = File(...),
-    n_clusters: int = Form(5),
+    n_clusters: int = Form(5, ge=1, le=MAX_INT),
     linkage: str = Form("ward"),
-    bins_per_channel: int = Form(8),
+    bins_per_channel: int = Form(8, ge=1, le=256),
 ) -> dict:
     """Agglomerative clustering. linkage: single, complete, average, centroid or ward."""
     img = decode_image(file.file.read())
-    segmented, labels = project4.segmentation.agglomerative_segmentation(img, n_clusters, linkage, bins_per_channel)
+    segmented, labels = implementation.agglomerative_segmentation(img, n_clusters, linkage, bins_per_channel)
     return segmentation_response(segmented, labels)
 
 
@@ -88,7 +100,7 @@ def agglomerative(
 def mean_shift(
     file: UploadFile = File(...),
     bandwidth: float = Form(30.0),
-    bins_per_channel: int = Form(16),
+    bins_per_channel: int = Form(16, ge=1, le=256),
     eps: float = Form(0.5),
 ) -> dict:
     """Mean shift (flat window on the colors). bandwidth and eps in gray levels."""

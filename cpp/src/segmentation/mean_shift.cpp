@@ -1,6 +1,6 @@
 #include "project4/segmentation/mean_shift.hpp"
 
-#include <cmath>      // std::sqrt
+#include <algorithm>  // std::max_element
 #include <cstddef>    // std::size_t
 #include <stdexcept>  // std::invalid_argument
 #include <utility>    // std::move
@@ -17,12 +17,6 @@ namespace {  // private to this file
 // this only guarantees the loop ends even in a strange case.
 constexpr int max_climb_steps = 300;
 
-// Euclidean distance between point a of `left` and point b of `right`.
-double distance(const Points& left, int a, const Points& right, int b)
-{
-    return std::sqrt(squared_distance(left, a, right, b));
-}
-
 // One climb from point `start` to the top of its hill (a mode), returned as a 1-point Points:
 // window of radius bandwidth -> move it to the weighted mean of the points inside -> repeat
 // until it moves less than eps. Every point inside any of the windows is marked visited.
@@ -30,9 +24,7 @@ Points climb_to_mode(const Points& points, const std::vector<double>& weights, i
                      std::vector<bool>& visited)
 {
     Points position(1, points.dims);  // the window center, starts on the start point
-    for (int c = 0; c < points.dims; ++c) {
-        position.at(0, c) = points.at(start, c);
-    }
+    copy_point(points, start, position, 0);
 
     for (int step = 0; step < max_climb_steps; ++step) {
         // 1. The weighted mean of the points inside the window (distance <= bandwidth)
@@ -115,15 +107,24 @@ SegmentationResult mean_shift_segmentation(const ImageView& img, double bandwidt
         }
     }
 
-    // 4. Every group -> its nearest mode; every pixel -> its group's mode
-    std::vector<int> cluster_of_group(static_cast<std::size_t>(points.count()));
+    // 4. Every group -> its nearest mode
+    std::vector<int> mode_of_group(static_cast<std::size_t>(points.count()));
     for (int group = 0; group < points.count(); ++group) {
-        cluster_of_group[static_cast<std::size_t>(group)] = nearest_mode(modes, points, group);
+        mode_of_group[static_cast<std::size_t>(group)] = nearest_mode(modes, points, group);
     }
-    std::vector<int> labels = pixel_labels(cluster_of_group, groups.inverse);
 
-    // 5. Paint every pixel with its mode's color
-    Image segmented = paint_clusters(labels, modes, image.height, image.width, prepared.restack);
+    // 5. A kept mode can end up nearest to NO group: drop it, so the labels are 0, 1, ... with no gap
+    //    (same order as the modes were found)
+    const std::vector<int> cluster_of_group = relabel_from_zero(mode_of_group);
+    Points cluster_modes(cluster_of_group.empty() ? 0 : 1 + *std::max_element(cluster_of_group.begin(), cluster_of_group.end()),
+                         points.dims);
+    for (std::size_t group = 0; group < cluster_of_group.size(); ++group) {
+        copy_point(modes, mode_of_group[group], cluster_modes, cluster_of_group[group]);
+    }
+
+    // 6. Every pixel -> its group's cluster, painted with the mode's color
+    std::vector<int> labels = pixel_labels(cluster_of_group, groups.inverse);
+    Image segmented = paint_clusters(labels, cluster_modes, image.height, image.width, prepared.restack);
     return SegmentationResult{std::move(segmented), std::move(labels)};
 }
 

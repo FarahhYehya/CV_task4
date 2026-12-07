@@ -42,22 +42,6 @@ Points pairwise_distances(const Points& means, const std::vector<double>& counts
     return D;
 }
 
-// Python: _, labels = np.unique(assign, return_inverse=True)
-// The cluster representatives, sorted, get the ids 0, 1, 2, ...
-std::vector<int> relabel_from_zero(const std::vector<int>& assign)
-{
-    std::vector<int> representatives = assign;
-    std::sort(representatives.begin(), representatives.end());
-    representatives.erase(std::unique(representatives.begin(), representatives.end()), representatives.end());
-
-    std::vector<int> labels(assign.size());
-    for (std::size_t point = 0; point < assign.size(); ++point) {
-        labels[point] = static_cast<int>(
-            std::lower_bound(representatives.begin(), representatives.end(), assign[point]) - representatives.begin());
-    }
-    return labels;
-}
-
 }  // namespace
 
 // b3.3

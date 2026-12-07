@@ -1,6 +1,6 @@
 """Creates the FastAPI app: the error handlers and the endpoints.
 
-Run (from CV_task4, PYTHONPATH set to cpp/build/Release):  uvicorn app.main:app --reload
+Run (from CV_task4):  python run.py [--impl cpp|python] [--reload]   (see run.py)
 """
 
 import logging
@@ -10,6 +10,7 @@ import project4
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 
+from app import implementation
 from app.image_codec import decode_image, encode_png_base64
 from app.segmentation_routes import router as segmentation_router
 from app.thresholding_routes import router as thresholding_router
@@ -41,6 +42,12 @@ async def internal_error_handler(request: Request, exc: Exception) -> JSONRespon
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+@app.get("/api/implementation")
+def implementation_in_use() -> dict:
+    """Which code runs the methods that exist in both Python and C++ (D32): "cpp" or "python"."""
+    return {"implementation": implementation.CV_IMPL}
+
+
 @app.post("/api/grayscale")
 def grayscale(file: UploadFile = File(...)) -> dict:
     """Skeleton endpoint (K5): uploaded image -> gray image (base64 PNG), computed in C++."""

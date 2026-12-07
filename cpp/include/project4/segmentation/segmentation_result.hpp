@@ -15,6 +15,10 @@ struct SegmentationResult
     std::vector<int> labels;  // the cluster id of every pixel, row by row (H * W values). -1 = no cluster
 };
 
+// Renumbers ids to 0, 1, 2, ... with no gaps, keeping their order (the smallest id -> 0).
+// Python: _, labels = np.unique(assign, return_inverse=True)
+std::vector<int> relabel_from_zero(const std::vector<int>& assign);
+
 // Every pixel gets the cluster of its b0 group (Python: cluster_of_initial[inverse]).
 // cluster_of_group: the cluster of every group; inverse: the group of every pixel (InitialClusters::inverse).
 std::vector<int> pixel_labels(const std::vector<int>& cluster_of_group, const std::vector<int>& inverse);

@@ -1,6 +1,7 @@
 #pragma once
 // Points in feature space (Python: an (N, d) float64 array), used by every segmentation method.
 
+#include <cmath>    // std::sqrt
 #include <cstddef>  // std::size_t
 #include <vector>   // std::vector
 
@@ -44,6 +45,20 @@ inline double squared_distance(const Points& left, int a, const Points& right, i
         sq += diff * diff;
     }
     return sq;
+}
+
+// |a - b|: the Euclidean distance (in gray levels) between point a of `left` and point b of `right`.
+inline double distance(const Points& left, int a, const Points& right, int b)
+{
+    return std::sqrt(squared_distance(left, a, right, b));
+}
+
+// Copies point `from` of `source` into row `to` of `target` (Python: target[to] = source[from]).
+inline void copy_point(const Points& source, int from, Points& target, int to)
+{
+    for (int c = 0; c < source.dims; ++c) {
+        target.at(to, c) = source.at(from, c);
+    }
 }
 
 }  // namespace project4

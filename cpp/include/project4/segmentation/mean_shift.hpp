@@ -13,8 +13,9 @@ namespace project4 {
 //     `bandwidth` on it, move it to the weighted mean of the points inside, repeat until it moves
 //     less than eps. The final position is a mode (a "hill top"). Every point a window covered is visited.
 //  3. Modes closer than bandwidth / 2 to an earlier mode are merged into it (the first one found is kept).
-//  4. Every group joins its NEAREST mode. Every pixel is painted with its mode's color (rounded).
-// labels: 0, 1, ... in the order the modes were found. bandwidth and eps are in gray levels.
+//  4. Every group joins its NEAREST mode (a mode no group joins is dropped).
+//     Every pixel is painted with its mode's color (rounded).
+// labels: 0, 1, ... (no gap) in the order the modes were found. bandwidth and eps are in gray levels.
 // Throws std::invalid_argument if bandwidth <= 0, eps <= 0, or bins_per_channel is not in 1..256.
 SegmentationResult mean_shift_segmentation(const ImageView& img, double bandwidth = 30.0, int bins_per_channel = 16,
                                            double eps = 0.5);
