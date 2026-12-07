@@ -1,2 +1,9 @@
 numpy==2.5.5
 opencv-python==5.1.0.95
+fastapi
+uvicorn
+python-multipart
+pybind11>=3.0
+pytest
+httpx
+pydantic

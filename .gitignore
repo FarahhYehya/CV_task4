@@ -1,3 +1,10 @@
 .venv/
 __pycache__/
 *.pyc
+*/cpp/build/
+*.pyd
+cpp/build/
+.pytest_cache/
+cpp/tests/*
+cpp/third_party/*
+tests/*
