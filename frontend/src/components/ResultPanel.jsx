@@ -16,10 +16,10 @@ export function ResultImages({ result }) {
 
 /**
  * "Result details": every number the backend returned, then the histogram (thresholding only),
- * then the per-block table (local only). Nothing is shown for segmentation (it returns images only).
+ * then the per-block table (local only), then the cluster swatches (segmentation only).
  */
 export default function ResultPanel({ result }) {
-  const hasDetails = "T" in result || "thresholds" in result || "histogram" in result;
+  const hasDetails = "T" in result || "thresholds" in result || "histogram" in result || "clusters" in result;
   if (!hasDetails) return null;
 
   // spectral -> a flat list [t1, t2, ...]. local -> a grid: thresholds[block_row][block_col] = that block's list.
@@ -46,7 +46,46 @@ export default function ResultPanel({ result }) {
       {"histogram" in result && <Histogram histogram={result.histogram} lines={histogramLines} />}
 
       {blockGrid && <BlockThresholds thresholds={blockGrid} />}
+
+      {"clusters" in result && <ClusterSwatches clusters={result.clusters} unassigned={result.unassigned} />}
     </section>
+  );
+}
+
+/** Segmentation: one swatch per cluster (its color in "segmented", its color in "labels", its share), biggest first. */
+// Region growing / mean shift can return hundreds of tiny clusters: show the biggest ones only.
+const MAX_SWATCHES = 24;
+
+function ClusterSwatches({ clusters, unassigned }) {
+  const shown = clusters.slice(0, MAX_SWATCHES);
+  const hidden = clusters.slice(MAX_SWATCHES);
+  const hiddenFraction = hidden.reduce((sum, cluster) => sum + cluster.fraction, 0);
+  return (
+    <div className="text-sm text-gray-700">
+      <b>{clusters.length} clusters</b> (color in segmented · color in labels · share of the pixels):
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {shown.map((cluster, index) => (
+          <li key={index} className="flex items-center gap-2 rounded border border-gray-200 px-2 py-1">
+            <span className="h-6 w-6 rounded border border-gray-300" style={{ backgroundColor: cluster.color }} title={cluster.color} />
+            <span className="h-3 w-3 rounded-full border border-gray-300" style={{ backgroundColor: cluster.label_color }} title="color in labels" />
+            <span className="font-mono text-xs">{cluster.color}</span>
+            <span className="text-xs text-gray-500">{(cluster.fraction * 100).toFixed(1)}%</span>
+          </li>
+        ))}
+        {hidden.length > 0 && (
+          <li className="flex items-center rounded border border-gray-200 px-2 py-1 text-xs text-gray-500">
+            + {hidden.length} smaller clusters ({(hiddenFraction * 100).toFixed(1)}%)
+          </li>
+        )}
+        {unassigned > 0 && (
+          <li className="flex items-center gap-2 rounded border border-dashed border-gray-300 px-2 py-1">
+            <span className="h-6 w-6 rounded border border-gray-300 bg-black" />
+            <span className="text-xs">no region</span>
+            <span className="text-xs text-gray-500">{(unassigned * 100).toFixed(1)}%</span>
+          </li>
+        )}
+      </ul>
+    </div>
   );
 }
 

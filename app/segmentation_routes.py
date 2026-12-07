@@ -4,6 +4,9 @@ Every endpoint: upload an image (field "file") + the settings as form fields
 (same names and defaults as the C++/Python function) -> JSON with two base64 PNG images:
   segmented: every pixel painted with its cluster's color
   labels   : every cluster in a random color (random_color_labels), unassigned pixels black (decision 8.4)
+plus the cluster swatches (cluster_colors):
+  clusters  : [{color, label_color, fraction}, ...], biggest cluster first
+  unassigned: share of pixels in no cluster (only region growing has any)
 
 K-means and agglomerative run the C++ or the Python code (app/implementation.py);
 region growing, mean shift and random_color_labels are C++ only.
@@ -11,6 +14,7 @@ region growing, mean shift and random_color_labels are C++ only.
 
 import json
 
+import numpy as np
 import project4
 from fastapi import APIRouter, File, Form, UploadFile
 
@@ -25,11 +29,49 @@ MAX_SEED = 2**64 - 1
 router = APIRouter(prefix="/api/segment", tags=["segmentation (point b)"])
 
 
+def bgr_to_hex(color) -> str:
+    """One BGR (or gray) pixel -> "#rrggbb", the format the browser uses."""
+    values = [int(v) for v in np.atleast_1d(color)]
+    b, g, r = values if len(values) == 3 else values * 3  # gray -> the same value 3 times
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def cluster_colors(segmented: np.ndarray, labels: np.ndarray, label_image: np.ndarray) -> dict:
+    """The swatches under the images: every cluster's color and share of the pixels, biggest cluster first.
+
+    color      : the cluster's color in the segmented image (the mean color of its pixels)
+    label_color: its random color in the labels image, so a swatch can be matched to that image
+    fraction   : its share of all pixels (0..1)
+    unassigned : share of pixels in no cluster (region growing leaves unreached pixels at -1)
+    """
+    flat_labels = labels.ravel()
+    flat_segmented = segmented.reshape(flat_labels.size, -1)
+    flat_label_image = label_image.reshape(flat_labels.size, -1)
+
+    ids, first_pixel, counts = np.unique(flat_labels, return_index=True, return_counts=True)
+    clusters = [
+        {
+            "color": bgr_to_hex(flat_segmented[pixel]),
+            "label_color": bgr_to_hex(flat_label_image[pixel]),
+            "fraction": count / flat_labels.size,
+        }
+        for cluster_id, pixel, count in zip(ids, first_pixel, counts)
+        if cluster_id >= 0
+    ]
+    clusters.sort(key=lambda cluster: cluster["fraction"], reverse=True)
+    unassigned = int(np.count_nonzero(flat_labels < 0)) / flat_labels.size
+    return {"clusters": clusters, "unassigned": unassigned}
+
+
 def segmentation_response(segmented, labels) -> dict:
     """The same JSON for every segmentation method."""
+    segmented = np.asarray(segmented)
+    labels = np.asarray(labels)
+    label_image = np.asarray(project4.segmentation.random_color_labels(labels))
     return {
         "segmented": encode_png_base64(segmented),
-        "labels": encode_png_base64(project4.segmentation.random_color_labels(labels)),
+        "labels": encode_png_base64(label_image),
+        **cluster_colors(segmented, labels, label_image),
     }
 
 
